@@ -38,6 +38,15 @@ World.create(document.getElementById("scene-container") as HTMLDivElement, {
   const arena = buildArena(world);
   globals.tunnelRoot = arena.tunnelRoot;
 
+  // Cinematic 3/4 shot for browser preview. XR overwrites the camera pose
+  // every frame from the head, so this only affects non-immersive rendering.
+  const setBrowserCamera = () => {
+    world.camera.position.set(-1.8, 2.0, 1.2);
+    world.camera.lookAt(0, 1.4, -2.2);
+    world.camera.updateProjectionMatrix();
+  };
+  setBrowserCamera();
+
   const levelRoot = world.activeLevel.value;
   if (levelRoot) {
     levelRoot.addComponent(DomeGradient, {
@@ -73,6 +82,9 @@ World.create(document.getElementById("scene-container") as HTMLDivElement, {
     } else if (!immersive && !hasAI) {
       arena.playerPaddle.addComponent(AIPaddle, { difficulty: "easy" });
     }
+    // XR leaves the camera at the last head pose on exit; restore the preview shot.
+    // Defer one frame so the XR teardown finishes before we overwrite the camera.
+    if (!immersive) requestAnimationFrame(setBrowserCamera);
   });
 
   world

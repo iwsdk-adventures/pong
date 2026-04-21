@@ -40,7 +40,10 @@ const SERVE_PITCH_RANGE = 0.4; // ±0.2 rad vertical spread
 export class BallPhysicsSystem extends createSystem({
   balls: { required: [Ball] },
   playerPaddles: { required: [PlayerPaddle] },
-  aiPaddles: { required: [AIPaddle] },
+  // Exclude PlayerPaddle: in attract mode the player paddle is AI-driven and
+  // therefore carries an AIPaddle component too, but physics needs the far-end
+  // pink paddle for z=-5 collision — not the blue one at z=0.
+  aiPaddles: { required: [AIPaddle], excluded: [PlayerPaddle] },
 }) {
   private velTmp!: Vector3;
   private pausedVel!: Vector3;
@@ -175,6 +178,13 @@ export class BallPhysicsSystem extends createSystem({
   /**
    * Handle a ball ↔ paddle collision for one defender. `approachSign` is +1 if
    * the paddle defends the +z end (player) and -1 if it defends the -z end (AI).
+   *
+   * The ball's `pos` at this point is at the END of the sub-step, usually already
+   * slightly past the plane. For a fast diagonal trajectory that also has lateral
+   * velocity, the ball's x/y at the END of the sub-step can be outside the paddle
+   * AABB even when its x/y at the exact moment its leading edge touched the
+   * plane was inside. Interpolate back to the crossing moment before checking so
+   * grazing hits count.
    */
   private resolvePaddleHit(
     pos: Vector3,
@@ -185,23 +195,31 @@ export class BallPhysicsSystem extends createSystem({
     pulseTint: number,
   ): void {
     const v = this.velTmp;
-    // Ball must be moving toward this defender.
     if (v.z * approachSign <= 0) return;
-    // Ball hasn't reached the plane yet (approaching from the correct side).
     if (approachSign > 0 ? pos.z + BALL_R < planeZ : pos.z - BALL_R > planeZ)
       return;
 
+    // Ball's center z at the moment its leading edge first touched the plane.
+    const planeCrossZ = planeZ - BALL_R * approachSign;
+    // Seconds since that crossing (positive — we're past the plane by now).
+    const tau = (pos.z - planeCrossZ) / v.z;
+    const xAtTouch = pos.x - v.x * tau;
+    const yAtTouch = pos.y - v.y * tau;
+
     const pp = paddle.object3D!.position;
-    const dx = pos.x - pp.x;
-    const dy = pos.y - pp.y;
+    const dx = xAtTouch - pp.x;
+    const dy = yAtTouch - pp.y;
     if (
       Math.abs(dx) >= PADDLE_HALF_W + BALL_R ||
       Math.abs(dy) >= PADDLE_HALF_H + BALL_R
     )
       return;
 
-    // Clamp position to just in front of the paddle, then reflect + apply english.
-    pos.z = planeZ - BALL_R * approachSign;
+    // Snap the ball to the crossing plane so subsequent sub-steps see a clean
+    // post-bounce state, then reflect and apply offset-based english.
+    pos.x = xAtTouch;
+    pos.y = yAtTouch;
+    pos.z = planeCrossZ;
     v.z = -approachSign * Math.abs(v.z);
     v.x += dx * BALL_ENGLISH;
     v.y += dy * BALL_ENGLISH;

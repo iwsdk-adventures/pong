@@ -220,7 +220,11 @@ function buildPlayerPaddle(world: World, parent: Entity): Entity {
   entity.addComponent(Interactable);
   entity.addComponent(OneHandGrabbable, {
     translate: true,
-    translateMin: [-(HALF_W - PADDLE_HALF_W), -(HALF_H - PADDLE_HALF_H), Z_PLAYER],
+    translateMin: [
+      -(HALF_W - PADDLE_HALF_W),
+      -(HALF_H - PADDLE_HALF_H),
+      Z_PLAYER,
+    ],
     translateMax: [HALF_W - PADDLE_HALF_W, HALF_H - PADDLE_HALF_H, Z_PLAYER],
     rotate: false,
     rotateMin: [0, 0, 0],
@@ -272,21 +276,22 @@ function buildBall(world: World, parent: Entity): Entity {
 function buildPanel(world: World, parent: Entity): Entity {
   const host = new Object3D();
   host.name = "scorePanel";
-  // In XR: hover off to the right of the tunnel, mid-depth, tilted back toward
-  // the player so it sits in natural peripheral view instead of above the AI goal.
-  // Coordinates are tunnel-local (tunnelRoot is axis-aligned, no rotation), so
-  // lookAt's target is in the same tunnel-local frame.
-  host.position.set(HALF_W + 0.5, 0, Z_AI / 2);
-  // Player stands at world origin; in tunnel-local that's (0, -TUNNEL_WORLD_Y, -TUNNEL_WORLD_Z).
-  // Aim slightly above the floor so the panel tilt feels natural.
-  host.lookAt(new Vector3(0, 0.1, -TUNNEL_WORLD_Z));
+  // In XR: hover right next to the player's goal plane, just outside the right
+  // wall, turned toward the player. At ~1 m from the eye the panel acts like a
+  // kiosk — easy to read and easy to ray-click without reaching.
+  // Coordinates are tunnel-local; tunnelRoot is axis-aligned, so lookAt's
+  // target lives in the same frame.
+  host.position.set(HALF_W + 0.4, 0.1, Z_PLAYER);
+  // Player head world pos ≈ (0, 1.65, 0); in tunnel-local that's
+  // (0, 1.65 - TUNNEL_WORLD_Y, -TUNNEL_WORLD_Z) = (0, 0.25, 0.6).
+  host.lookAt(new Vector3(0, 0.25, -TUNNEL_WORLD_Z));
 
   const entity = world.createTransformEntity(host, parent);
   entity
     .addComponent(PanelUI, {
       config: "./ui/welcome.json",
-      maxWidth: 1.0,
-      maxHeight: 0.65,
+      maxWidth: 0.75,
+      maxHeight: 0.5,
     })
     .addComponent(Interactable)
     .addComponent(ScreenSpace, {
